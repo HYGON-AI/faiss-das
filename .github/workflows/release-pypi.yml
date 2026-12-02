@@ -27,16 +27,13 @@ jobs:
         include:
           - dtk: dtk2604
             dtk_version: "2604"
-            image: hcu/base/dtk:26.04-rockylinux8.6-py3.10
-            aicc_major: 1.0.0
+            image: hcu/base/dtk:26.04-rockylinux8.6-py3.12
           - dtk: dtk2610
             dtk_version: "2610"
             image: hcu/base/dtk:26.10-rockylinux8.6-py3.12
-            aicc_major: 2.0.0
           - dtk: dtk2704
             dtk_version: "2704"
             image: hcu/base/dtk:27.04-rockylinux8.6-py3.12
-            aicc_major: 2.0.0
     defaults:
       run:
         working-directory: faiss
@@ -52,7 +49,6 @@ jobs:
         shell: bash
         env:
           PYPI_INDEX: ${{ env.PYPI_URL }}/open/pypi/+simple/
-          DTK_INDEX: ${{ env.PYPI_URL }}/${{ matrix.dtk_index }}
         run: |
           set -euo pipefail
           trusted_host="${PYPI_INDEX#*://}"
@@ -62,7 +58,6 @@ jobs:
           printf '%s\n' \
             '[global]' \
             "index-url = ${PYPI_INDEX}" \
-            "extra-index-url = ${DTK_INDEX}" \
             "trusted-host = ${trusted_host}" \
             > ~/.pip/pip.conf
 
@@ -76,27 +71,19 @@ jobs:
           set -u
           hipcc --version
 
-      - name: Install AICC
-        shell: bash
-        env:
-          AICC_MAJOR: ${{ matrix.aicc_major }}
-          DTK_VARIANT: ${{ matrix.dtk }}
-          RESOURCE_SERVER_URL: ${{ vars.RESOURCE_SERVER_URL }}
-        run: |
-          set -euo pipefail
-          wget "${RESOURCE_SERVER_URL}/ai_cc/Nightly/hcu_llvm_installer.sh"
-          if [[ "${DTK_VARIANT}" == "dtk2610" || "${DTK_VARIANT}" == "dtk2704-torch213" ]]; then
-            bash hcu_llvm_installer.sh --major "${AICC_MAJOR}" --dtk-dir /opt/dtk
-          else
-            bash hcu_llvm_installer.sh --major "${AICC_MAJOR}"
-          fi
-
       - name: Install build dependencies
         shell: bash
+        env:
+          CIUPLOAD_INDEX: ${{ env.PYPI_URL }}/open/deps/+simple/
         run: |
           set -euo pipefail
           pip install --no-cache-dir \
-            numpy==1.26.4 swig ninja wheel setuptools packaging ciupload
+            numpy==1.26.4 swig ninja wheel setuptools packaging
+          trusted_host="${CIUPLOAD_INDEX#*://}"
+          trusted_host="${trusted_host%%/*}"
+          trusted_host="${trusted_host%%:*}"
+          pip install --no-cache-dir --index-url "${CIUPLOAD_INDEX}" \
+            --trusted-host "${trusted_host}" ciupload
 
       - name: Build wheel
         shell: bash

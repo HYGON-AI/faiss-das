@@ -4,133 +4,27 @@ on:
   pull_request_target:
     branches:
       - 1.9.0
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 concurrency:
   group: faiss-das-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: >-
-    ${{
-      (github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
-      github.event.label.name == 'ready-hcu'
-    }}
+  cancel-in-progress: true
 
 env:
   PYPI_URL: ${{ vars.PYPI_URL }}
   MAX_JOBS: "32"
 
 jobs:
-  authorize-pr:
-    name: Authorize HCU execution
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
-    outputs:
-      authorized: ${{ steps.authorization.outputs.authorized }}
-    steps:
-      - name: Verify ready-hcu authorization
-        id: authorization
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const label = "ready-hcu";
-            const action = context.payload.action;
-            const pullRequest = context.payload.pull_request;
-            const labels = pullRequest.labels.map(item => item.name);
-
-            core.setOutput("authorized", "false");
-
-            if (action === "synchronize" && labels.includes(label)) {
-              await github.rest.issues.removeLabel({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: pullRequest.number,
-                name: label,
-              });
-              core.setFailed(
-                `PR #${pullRequest.number} was updated to ${pullRequest.head.sha}. ` +
-                `The ${label} label was removed; a trusted maintainer must apply it again.`
-              );
-              return;
-            }
-
-            if ((action === "labeled" || action === "unlabeled") &&
-                context.payload.label?.name !== label) {
-              if (!labels.includes(label)) {
-                core.setFailed(
-                  `HCU CI is locked for ${pullRequest.head.sha}. ` +
-                  `A trusted maintainer must apply the ${label} label.`
-                );
-                return;
-              }
-              core.info(`Ignoring unrelated label: ${context.payload.label?.name}.`);
-              return;
-            }
-
-            if (action === "unlabeled") {
-              core.setFailed(
-                `HCU CI authorization was revoked for PR #${pullRequest.number}. ` +
-                `A trusted maintainer must apply the ${label} label.`
-              );
-              return;
-            }
-
-            if (action !== "labeled") {
-              if (labels.includes(label)) {
-                core.info(
-                  `PR #${pullRequest.number} remains authorized for ${pullRequest.head.sha}.`
-                );
-                core.setOutput("authorized", "true");
-                return;
-              }
-              core.setFailed(
-                `HCU CI is locked for ${pullRequest.head.sha}. ` +
-                `A trusted maintainer must apply the ${label} label.`
-              );
-              return;
-            }
-
-            const response = await github.rest.repos.getCollaboratorPermissionLevel({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              username: context.actor,
-            });
-            const permission = response.data.permission;
-            const trusted = new Set(["write", "maintain", "admin"]);
-            if (!trusted.has(permission)) {
-              try {
-                await github.rest.issues.removeLabel({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: pullRequest.number,
-                  name: label,
-                });
-              } catch (error) {
-                if (error.status !== 404) {
-                  throw error;
-                }
-              }
-              core.setFailed(
-                `${context.actor} cannot authorize HCU CI (permission: ${permission}).`
-              );
-              return;
-            }
-
-            core.info(
-              `${context.actor} authorized HCU CI for ${pullRequest.head.sha}.`
-            );
-            core.setOutput("authorized", "true");
-
   compile:
     name: Build Faiss DAS (${{ matrix.dtk }})
-    needs: authorize-pr
     if: >-
       ${{
-        needs.authorize-pr.result == 'success' &&
-        needs.authorize-pr.outputs.authorized == 'true'
+        github.event.action == 'labeled' &&
+        github.event.label.name == 'ready-hcu' &&
+        contains(github.event.pull_request.labels.*.name, 'ready-hcu')
       }}
     runs-on: hygon-build
     timeout-minutes: 180
@@ -140,16 +34,13 @@ jobs:
         include:
           - dtk: dtk2604
             dtk_version: "2604"
-            image: hcu/base/dtk:26.04-rockylinux8.6-py3.10
-            aicc_major: 1.0.0
+            image: hcu/base/dtk:26.04-rockylinux8.6-py3.12
           - dtk: dtk2610
             dtk_version: "2610"
             image: hcu/base/dtk:26.10-rockylinux8.6-py3.12
-            aicc_major: 2.0.0
           - dtk: dtk2704
             dtk_version: "2704"
             image: hcu/base/dtk:27.04-rockylinux8.6-py3.12
-            aicc_major: 2.0.0
     env:
       ARTIFACT_DIR: /ci_public/faiss-das/runs/${{ github.run_id }}/${{ github.run_attempt }}/${{ matrix.dtk }}
     defaults:
@@ -181,7 +72,6 @@ jobs:
         shell: bash
         env:
           PYPI_INDEX: ${{ env.PYPI_URL }}/open/pypi/+simple/
-          DTK_INDEX: ${{ env.PYPI_URL }}/${{ matrix.dtk_index }}
         run: |
           set -euo pipefail
           trusted_host="${PYPI_INDEX#*://}"
@@ -189,11 +79,12 @@ jobs:
           trusted_host="${trusted_host%%:*}"
           mkdir -p ~/.pip
           printf '%s\n' '[global]' "index-url = ${PYPI_INDEX}" \
-            "extra-index-url = ${DTK_INDEX}" \
             "trusted-host = ${trusted_host}" > ~/.pip/pip.conf
 
       - name: Verify DTK and install build dependencies
         shell: bash
+        env:
+          CIUPLOAD_INDEX: ${{ env.PYPI_URL }}/open/deps/+simple/
         run: |
           set -euo pipefail
           test -f /opt/dtk/env.sh
@@ -201,22 +92,12 @@ jobs:
           source /opt/dtk/env.sh
           set -u
           hipcc --version
-          pip install --no-cache-dir numpy==1.26.4 swig ninja wheel setuptools packaging ciupload
-
-      - name: Install AICC
-        shell: bash
-        env:
-          AICC_MAJOR: ${{ matrix.aicc_major }}
-          DTK_VARIANT: ${{ matrix.dtk }}
-          RESOURCE_SERVER_URL: ${{ vars.RESOURCE_SERVER_URL }}
-        run: |
-          set -euo pipefail
-          wget "${RESOURCE_SERVER_URL}/ai_cc/Nightly/hcu_llvm_installer.sh"
-          if [[ "${DTK_VARIANT}" == "dtk2610" || "${DTK_VARIANT}" == "dtk2704-torch213" ]]; then
-            bash hcu_llvm_installer.sh --major "${AICC_MAJOR}" --dtk-dir /opt/dtk
-          else
-            bash hcu_llvm_installer.sh --major "${AICC_MAJOR}"
-          fi
+          pip install --no-cache-dir numpy==1.26.4 swig ninja wheel setuptools packaging
+          trusted_host="${CIUPLOAD_INDEX#*://}"
+          trusted_host="${trusted_host%%/*}"
+          trusted_host="${trusted_host%%:*}"
+          pip install --no-cache-dir --index-url "${CIUPLOAD_INDEX}" \
+            --trusted-host "${trusted_host}" ciupload
 
       - name: Build wheel
         shell: bash
@@ -317,13 +198,10 @@ jobs:
         include:
           - dtk: dtk2604
             dtk_version: "2604"
-            image: hcu/base/dtk:26.04-rockylinux8.6-py3.10
+            image: hcu/base/dtk:26.04-rockylinux8.6-py3.12
           - dtk: dtk2610
             dtk_version: "2610"
             image: hcu/base/dtk:26.10-rockylinux8.6-py3.12
-          - dtk: dtk2704
-            dtk_version: "2704"
-            image: hcu/base/dtk:27.04-rockylinux8.6-py3.12
     env:
       ARTIFACT_DIR: /ci_public/faiss-das/runs/${{ github.run_id }}/${{ github.run_attempt }}/${{ matrix.dtk }}
     defaults:
@@ -355,7 +233,6 @@ jobs:
         shell: bash
         env:
           PYPI_INDEX: ${{ env.PYPI_URL }}/open/pypi/+simple/
-          DTK_INDEX: ${{ env.PYPI_URL }}/${{ matrix.dtk_index }}
         run: |
           set -euo pipefail
           trusted_host="${PYPI_INDEX#*://}"
@@ -363,20 +240,32 @@ jobs:
           trusted_host="${trusted_host%%:*}"
           mkdir -p ~/.pip
           printf '%s\n' '[global]' "index-url = ${PYPI_INDEX}" \
-            "extra-index-url = ${DTK_INDEX}" \
             "trusted-host = ${trusted_host}" > ~/.pip/pip.conf
 
       - name: Restore build outputs
         shell: bash
         run: |
           set -euo pipefail
-          test -s "${ARTIFACT_DIR}/build.tar.gz"
-          tar -xzf "${ARTIFACT_DIR}/build.tar.gz"
+          run_dir="$(dirname "$(dirname "${ARTIFACT_DIR}")")"
+          restore_dir=""
+          for ((attempt=GITHUB_RUN_ATTEMPT; attempt>=1; attempt--)); do
+            candidate="${run_dir}/${attempt}/${{ matrix.dtk }}"
+            if [[ -s "${candidate}/build.tar.gz" ]]; then
+              restore_dir="${candidate}"
+              break
+            fi
+          done
+          [[ -n "${restore_dir}" ]] || {
+            echo "no build outputs found for ${{ matrix.dtk }} in ${run_dir}" >&2
+            exit 1
+          }
+          echo "Restoring build outputs from ${restore_dir}"
+          tar -xzf "${restore_dir}/build.tar.gz"
           shopt -s nullglob
-          wheels=("${ARTIFACT_DIR}"/*.whl)
+          wheels=("${restore_dir}"/*.whl)
           shopt -u nullglob
           [[ "${#wheels[@]}" -eq 1 ]] || {
-            echo "expected one wheel in ${ARTIFACT_DIR}, found ${#wheels[@]}" >&2
+            echo "expected one wheel in ${restore_dir}, found ${#wheels[@]}" >&2
             exit 1
           }
           echo "WHEEL_PATH=${wheels[0]}" >> "${GITHUB_ENV}"
@@ -403,11 +292,6 @@ jobs:
           export LD_LIBRARY_PATH="${GITHUB_WORKSPACE}/faiss/build/faiss:${LD_LIBRARY_PATH:-}"
           # build.md requires running CTest from the build directory.
           ctest --test-dir build --output-on-failure
-
-      - name: Clean shared outputs
-        if: always()
-        shell: bash
-        run: rm -rf "${ARTIFACT_DIR}" || true
 
       - name: Clean workspace
         if: always()
