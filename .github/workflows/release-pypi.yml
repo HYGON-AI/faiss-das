@@ -28,12 +28,15 @@ jobs:
           - dtk: dtk2604
             dtk_version: "2604"
             image: hcu/base/dtk:26.04-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2604/+simple/
           - dtk: dtk2610
             dtk_version: "2610"
             image: hcu/base/dtk:26.10-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2610/+simple/
           - dtk: dtk2704
             dtk_version: "2704"
             image: hcu/base/dtk:27.04-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2704/+simple/
     defaults:
       run:
         working-directory: faiss
@@ -49,6 +52,7 @@ jobs:
         shell: bash
         env:
           PYPI_INDEX: ${{ env.PYPI_URL }}/open/pypi/+simple/
+          DTK_INDEX: ${{ env.PYPI_URL }}/${{ matrix.dtk_index }}
         run: |
           set -euo pipefail
           trusted_host="${PYPI_INDEX#*://}"
@@ -58,6 +62,7 @@ jobs:
           printf '%s\n' \
             '[global]' \
             "index-url = ${PYPI_INDEX}" \
+            "extra-index-url = ${DTK_INDEX}" \
             "trusted-host = ${trusted_host}" \
             > ~/.pip/pip.conf
 
@@ -73,17 +78,10 @@ jobs:
 
       - name: Install build dependencies
         shell: bash
-        env:
-          CIUPLOAD_INDEX: ${{ env.PYPI_URL }}/open/deps/+simple/
         run: |
           set -euo pipefail
           pip install --no-cache-dir \
-            numpy==1.26.4 swig ninja wheel setuptools packaging
-          trusted_host="${CIUPLOAD_INDEX#*://}"
-          trusted_host="${trusted_host%%/*}"
-          trusted_host="${trusted_host%%:*}"
-          pip install --no-cache-dir --index-url "${CIUPLOAD_INDEX}" \
-            --trusted-host "${trusted_host}" ciupload
+            numpy==1.26.4 swig ninja wheel setuptools packaging ciupload
 
       - name: Build wheel
         shell: bash
