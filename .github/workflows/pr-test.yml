@@ -35,12 +35,15 @@ jobs:
           - dtk: dtk2604
             dtk_version: "2604"
             image: hcu/base/dtk:26.04-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2604/+simple/
           - dtk: dtk2610
             dtk_version: "2610"
             image: hcu/base/dtk:26.10-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2610/+simple/
           - dtk: dtk2704
             dtk_version: "2704"
             image: hcu/base/dtk:27.04-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2704/+simple/
     env:
       ARTIFACT_DIR: /ci_public/faiss-das/runs/${{ github.run_id }}/${{ github.run_attempt }}/${{ matrix.dtk }}
     defaults:
@@ -72,6 +75,7 @@ jobs:
         shell: bash
         env:
           PYPI_INDEX: ${{ env.PYPI_URL }}/open/pypi/+simple/
+          DTK_INDEX: ${{ env.PYPI_URL }}/${{ matrix.dtk_index }}
         run: |
           set -euo pipefail
           trusted_host="${PYPI_INDEX#*://}"
@@ -79,12 +83,11 @@ jobs:
           trusted_host="${trusted_host%%:*}"
           mkdir -p ~/.pip
           printf '%s\n' '[global]' "index-url = ${PYPI_INDEX}" \
+            "extra-index-url = ${DTK_INDEX}" \
             "trusted-host = ${trusted_host}" > ~/.pip/pip.conf
 
       - name: Verify DTK and install build dependencies
         shell: bash
-        env:
-          CIUPLOAD_INDEX: ${{ env.PYPI_URL }}/open/deps/+simple/
         run: |
           set -euo pipefail
           test -f /opt/dtk/env.sh
@@ -92,12 +95,7 @@ jobs:
           source /opt/dtk/env.sh
           set -u
           hipcc --version
-          pip install --no-cache-dir numpy==1.26.4 swig ninja wheel setuptools packaging
-          trusted_host="${CIUPLOAD_INDEX#*://}"
-          trusted_host="${trusted_host%%/*}"
-          trusted_host="${trusted_host%%:*}"
-          pip install --no-cache-dir --index-url "${CIUPLOAD_INDEX}" \
-            --trusted-host "${trusted_host}" ciupload
+          pip install --no-cache-dir numpy==1.26.4 swig ninja wheel setuptools packaging ciupload
 
       - name: Build wheel
         shell: bash
@@ -199,9 +197,11 @@ jobs:
           - dtk: dtk2604
             dtk_version: "2604"
             image: hcu/base/dtk:26.04-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2604/+simple/
           - dtk: dtk2610
             dtk_version: "2610"
             image: hcu/base/dtk:26.10-rockylinux8.6-py3.12
+            dtk_index: nightly/dtk2610/+simple/
     env:
       ARTIFACT_DIR: /ci_public/faiss-das/runs/${{ github.run_id }}/${{ github.run_attempt }}/${{ matrix.dtk }}
     defaults:
@@ -233,6 +233,7 @@ jobs:
         shell: bash
         env:
           PYPI_INDEX: ${{ env.PYPI_URL }}/open/pypi/+simple/
+          DTK_INDEX: ${{ env.PYPI_URL }}/${{ matrix.dtk_index }}
         run: |
           set -euo pipefail
           trusted_host="${PYPI_INDEX#*://}"
@@ -240,6 +241,7 @@ jobs:
           trusted_host="${trusted_host%%:*}"
           mkdir -p ~/.pip
           printf '%s\n' '[global]' "index-url = ${PYPI_INDEX}" \
+            "extra-index-url = ${DTK_INDEX}" \
             "trusted-host = ${trusted_host}" > ~/.pip/pip.conf
 
       - name: Restore build outputs
