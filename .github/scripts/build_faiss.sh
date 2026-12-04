@@ -9,7 +9,7 @@ set -u
 : "${AMDGPU_TARGETS:?ERROR: DTK env.sh did not set AMDGPU_TARGETS}"
 echo "Building for GPU targets: ${AMDGPU_TARGETS}"
 
-bash gpu/hipify.sh
+bash faiss/gpu/hipify.sh
 
 clang_runtime_dir="$(find /opt/dtk/dcc/lib/clang -type d -path '*/lib/linux' -print -quit 2>/dev/null || true)"
 [[ -n "${clang_runtime_dir}" ]] || {
