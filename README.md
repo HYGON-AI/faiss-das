@@ -1,102 +1,66 @@
-# Faiss
+<div align="center">
 
-This repository is based on the official Faiss project and contains
-Hygon-maintained modifications based on the official Faiss 1.9.0 release.
+# Faiss for HCU
 
-- Upstream source: https://github.com/facebookresearch/faiss/tree/v1.9.0
-- Upstream commit: d243e628880676332263347817b3fe7f474b8b5b
-- Upstream documentation: https://faiss.ai/
-- Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+</div>
+
+## Open Source Attribution
+
+This repository is based on the official [Faiss](https://github.com/facebookresearch/faiss)
+project and contains HCU/ROCm adaptations maintained by Hygon Information
+Technology Co., Ltd.
+
+- Direct upstream: [Faiss](https://github.com/facebookresearch/faiss)
+- Upstream tag: `v1.9.0`
+- Upstream baseline commit: `d243e628880676332263347817b3fe7f474b8b5b`
+- Third-party inventory: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- License: MIT
+- Upstream-derived historical reference: [README_ORIGIN.md](README_ORIGIN.md)
+
+## Modification Scope
+
+The changes adapt Faiss GPU build and runtime support for HCU/ROCm
+environments. Unless explicitly stated otherwise, upstream-originated files
+remain governed by their inherited license terms.
 
 Modified by Hygon Information Technology Co., Ltd.
 
-Faiss is a library for efficient similarity search and clustering of dense vectors. It contains algorithms that search in sets of vectors of any size, up to ones that possibly do not fit in RAM. It also contains supporting code for evaluation and parameter tuning. Faiss is written in C++ with complete wrappers for Python/numpy. Some of the most useful algorithms are implemented on the GPU. It is developed primarily at Meta's [Fundamental AI Research](https://ai.facebook.com/) group.
+## Build and Installation
 
-## News
+### Package Availability
 
-See [CHANGELOG.md](CHANGELOG.md) for detailed information about latest features.
+The prebuilt packages described in the upstream documentation target CPU or
+NVIDIA CUDA environments. An HCU package is not provided for direct
+installation from PyPI or the upstream package channels.
 
-## Introduction
+HCU users must compile Faiss from source first. Direct installation commands
+such as `pip install faiss` or `pip install faiss-gpu` are not supported for
+HCU. After a successful HCU build, the locally generated wheel may be
+installed.
 
-Faiss contains several methods for similarity search. It assumes that the instances are represented as vectors and are identified by an integer, and that the vectors can be compared with L2 (Euclidean) distances or dot products. Vectors that are similar to a query vector are those that have the lowest L2 distance or the highest dot product with the query vector. It also supports cosine similarity, since this is a dot product on normalized vectors.
+### Build from Source
 
-Some of the methods, like those based on binary vectors and compact quantization codes, solely use a compressed representation of the vectors and do not require to keep the original vectors. This generally comes at the cost of a less precise search but these methods can scale to billions of vectors in main memory on a single server. Other methods, like HNSW and NSG add an indexing structure on top of the raw vectors to make searching more efficient.
+- HCU/ROCm: follow [HCU_INSTALL.md](HCU_INSTALL.md) for prerequisites, hipify,
+  CMake configuration, compilation, wheel generation, installation, and tests.
+- Other supported configurations: see the upstream-oriented
+  [INSTALL.md](INSTALL.md).
 
-The GPU implementation can accept input from either CPU or GPU memory. On a server with GPUs, the GPU indexes can be used a drop-in replacement for the CPU indexes (e.g., replace `IndexFlatL2` with `GpuIndexFlatL2`) and copies to/from GPU memory are handled automatically. Results will be faster however if both input and output remain resident on the GPU. Both single and multi-GPU usage is supported.
+## Testing
 
-## Installing
+The HCU test commands are documented in
+[HCU_INSTALL.md](HCU_INSTALL.md). The upstream test and example commands are
+documented in [INSTALL.md](INSTALL.md).
 
-Faiss comes with precompiled libraries for Anaconda in Python, see [faiss-cpu](https://anaconda.org/pytorch/faiss-cpu) and [faiss-gpu](https://anaconda.org/pytorch/faiss-gpu). The library is mostly implemented in C++, the only dependency is a [BLAS](https://en.wikipedia.org/wiki/Basic_Linear_Algebra_Subprograms) implementation. Optional GPU support is provided via CUDA or AMD ROCm, and the Python interface is also optional. It compiles with cmake. See [INSTALL.md](INSTALL.md) for details.
+## References
 
-## How Faiss works
+- [Upstream Faiss](https://github.com/facebookresearch/faiss)
+- [Upstream documentation](https://faiss.ai/)
+- [Upstream-derived historical reference](README_ORIGIN.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-Faiss is built around an index type that stores a set of vectors, and provides a function to search in them with L2 and/or dot product vector comparison. Some index types are simple baselines, such as exact search. Most of the available indexing structures correspond to various trade-offs with respect to
+## License
 
-- search time
-- search quality
-- memory used per index vector
-- training time
-- adding time
-- need for external data for unsupervised training
+Faiss is distributed under the MIT License. See [LICENSE](LICENSE).
 
-The optional GPU implementation provides what is likely (as of March 2017) the fastest exact and approximate (compressed-domain) nearest neighbor search implementation for high-dimensional vectors, fastest Lloyd's k-means, and fastest small k-selection algorithm known. [The implementation is detailed here](https://arxiv.org/abs/1702.08734).
-
-## Full documentation of Faiss
-
-The following are entry points for documentation:
-
-- the full documentation can be found on the [wiki page](http://github.com/facebookresearch/faiss/wiki), including a [tutorial](https://github.com/facebookresearch/faiss/wiki/Getting-started), a [FAQ](https://github.com/facebookresearch/faiss/wiki/FAQ) and a [troubleshooting section](https://github.com/facebookresearch/faiss/wiki/Troubleshooting)
-- the [doxygen documentation](https://faiss.ai/) gives per-class information extracted from code comments
-- to reproduce results from our research papers, [Polysemous codes](https://arxiv.org/abs/1609.01882) and [Billion-scale similarity search with GPUs](https://arxiv.org/abs/1702.08734), refer to the [benchmarks README](benchs/README.md). For [
-Link and code: Fast indexing with graphs and compact regression codes](https://arxiv.org/abs/1804.09996), see the [link_and_code README](benchs/link_and_code)
-
-## Authors
-
-The main authors of Faiss are:
-- [Hervé Jégou](https://github.com/jegou) initiated the Faiss project and wrote its first implementation
-- [Matthijs Douze](https://github.com/mdouze) implemented most of the CPU Faiss
-- [Jeff Johnson](https://github.com/wickedfoo) implemented all of the GPU Faiss
-- [Lucas Hosseini](https://github.com/beauby) implemented the binary indexes and the build system
-- [Chengqi Deng](https://github.com/KinglittleQ) implemented NSG, NNdescent and much of the additive quantization code.
-- [Alexandr Guzhva](https://github.com/alexanderguzhva) many optimizations: SIMD, memory allocation and layout, fast decoding kernels for vector codecs, etc.
-- [Gergely Szilvasy](https://github.com/algoriddle) build system, benchmarking framework.
-
-## Reference
-
-References to cite when you use Faiss in a research paper:
-```
-@article{douze2024faiss,
-      title={The Faiss library},
-      author={Matthijs Douze and Alexandr Guzhva and Chengqi Deng and Jeff Johnson and Gergely Szilvasy and Pierre-Emmanuel Mazaré and Maria Lomeli and Lucas Hosseini and Hervé Jégou},
-      year={2024},
-      eprint={2401.08281},
-      archivePrefix={arXiv},
-      primaryClass={cs.LG}
-}
-```
-For the GPU version of Faiss, please cite:
-```
-@article{johnson2019billion,
-  title={Billion-scale similarity search with {GPUs}},
-  author={Johnson, Jeff and Douze, Matthijs and J{\'e}gou, Herv{\'e}},
-  journal={IEEE Transactions on Big Data},
-  volume={7},
-  number={3},
-  pages={535--547},
-  year={2019},
-  publisher={IEEE}
-}
-```
-
-## Join the Faiss community
-
-For public discussion of Faiss or for questions, there is a Facebook group at https://www.facebook.com/groups/faissusers/
-
-We monitor the [issues page](http://github.com/facebookresearch/faiss/issues) of the repository.
-You can report bugs, ask questions, etc.
-
-## Legal
-
-Faiss is MIT-licensed, refer to the [LICENSE file](https://github.com/facebookresearch/faiss/blob/main/LICENSE) in the top level directory.
-
-Copyright © Meta Platforms, Inc.
+Additional modifications are Copyright 2026 Hygon Information Technology Co.,
+Ltd.
