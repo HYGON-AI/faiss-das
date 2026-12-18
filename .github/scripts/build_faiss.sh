@@ -22,7 +22,7 @@ amd_comgr_config="$(find /opt/dtk/ -type f \
   \( -name 'amd_comgr-config.cmake' -o -name 'amd_comgrConfig.cmake' \) \
   -print -quit)"
 [[ -n "${amd_comgr_config}" ]] || {
-  echo "amd_comgr CMake configuration was not found under /opt/dtk" >&2
+  echo "Required HCU build dependency CMake configuration was not found under /opt/dtk" >&2
   exit 1
 }
 amd_comgr_dir="$(dirname "${amd_comgr_config}")"
